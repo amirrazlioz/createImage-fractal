@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>Line-by-Line Spiral Tracer</title>
+    <style>
+        body { background: #1a1a1a; color: white; font-family: system-ui, sans-serif; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .main-layout { display: grid; grid-template-columns: 350px 550px 450px; gap: 20px; width: fit-content; direction: ltr; }
+        
+        canvas { border: 4px solid #444; background: #1b1b1b; width: 350px; height: 350px; border-radius: 8px; }
+
+        .code-window { background: #282c34; padding: 20px; border-radius: 8px; border: 1px solid #444; font-family: 'Consolas', monospace; font-size: 16px; line-height: 1.6; text-align: left; position: relative; }
+        .line { padding: 2px 10px; color: #abb2bf; border-left: 4px solid transparent; white-space: pre; transition: 0.1s; }
+        .active-line { background: #3e4451; color: #61afef; border-left: 4px solid #e06c75; font-weight: bold; }
+
+        .trace-container { height: 500px; background: #222; border: 1px solid #444; border-radius: 8px; overflow-y: auto; padding: 10px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; color: #98c379; text-align: center; }
+        th { background: #333; padding: 8px; position: sticky; top: 0; }
+        td { padding: 6px; border: 1px solid #333; }
+        .current-row { background: rgba(97, 175, 239, 0.2); color: white; }
+
+        .controls { margin: 20px 0; display: flex; gap: 10px; direction: rtl; }
+        button { padding: 12px 20px; cursor: pointer; border-radius: 6px; border: none; font-weight: bold; font-size: 15px; }
+        
+        .info-panel { background: #333; padding: 15px; border-radius: 8px; margin-bottom: 20px; width: 100%; max-width: 1350px; display: flex; justify-content: space-around; border: 1px solid #555; direction: rtl; font-size: 18px; }
+        .highlight-val { color: #d19a66; font-weight: bold; transition: 0.3s; }
+    </style>
+</head>
+<body>
+
+    <div class="info-panel">
+        <div>איטרציה (iter): <span id="valIter" class="highlight-val">1</span></div>
+        <div>רדיוס (r): <span id="valR" class="highlight-val">157.5</span></div>
+        <div>זווית (a): <span id="valA" class="highlight-val">0.78</span></div>
+        <div>פעולה: <span id="valAction" style="color:#e06c75">ממתין...</span></div>
+    </div>
+
+    <div class="main-layout">
+        <div style="text-align:center">
+            <canvas id="spiralCanvas" width="350" height="350"></canvas>
+            <p style="color:#aaa">תצוגת פיקסלים (Background: 27)</p>
+        </div>
+
+        <div class="code-window" id="codeContainer">
+<div class="line" id="l1">for (int iter = 1; iter <= 48 && r >= 1; iter++) {</div>
+<div class="line" id="l2">    double x1 = centerX + r * Math.cos(a);</div>
+<div class="line" id="l3">    double y1 = centerY + r * Math.sin(a);</div>
+<div class="line" id="l4">    double x2 = centerX + r * Math.cos(a + PI/2);</div>
+<div class="line" id="l5">    double y2 = centerY + r * Math.sin(a + PI/2);</div>
+<div class="line" id="l6">    double x3 = centerX + r * Math.cos(a + PI);</div>
+<div class="line" id="l7">    double y3 = centerY + r * Math.sin(a + PI);</div>
+<div class="line" id="l8">    double x4 = centerX + r * Math.cos(a + 3*PI/2);</div>
+<div class="line" id="l9">    double y4 = centerY + r * Math.sin(a + 3*PI/2);</div>
+<div class="line" id="l10">    simpleLine(image, x1, y1, x2, y2, iter);</div>
+<div class="line" id="l11">    simpleLine(image, x2, y2, x3, y3, iter);</div>
+<div class="line" id="l12">    simpleLine(image, x3, y3, x4, y4, iter);</div>
+<div class="line" id="l13">    simpleLine(image, x4, y4, x1, y1, iter);</div>
+<div class="line" id="l14">    r = r * 0.96;</div>
+<div class="line" id="l15">    a = a + 0.1;</div>
+<div class="line" id="l16">}</div>
+        </div>
+
+        <div class="trace-container">
+            <table>
+                <thead>
+                    <tr><th>#</th><th>x</th><th>y</th><th>זווית</th></tr>
+                </thead>
+                <tbody id="traceBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button onclick="lineStep()" style="background:#61afef; color:white">Step Into (שורה הבאה)</button>
+        <button onclick="autoRun()" id="autoBtn" style="background:#98c379">Run Automatically</button>
+        <button onclick="location.reload()" style="background:#e06c75; color:white">Reset</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('spiralCanvas');
+        const ctx = canvas.getContext('2d');
+        const width = 350, height = 350, centerX = 175, centerY = 175;
+        
+        let r = width * 0.45, a = Math.PI / 4, iter = 1;
+        let currentLine = 1;
+        let isRunning = false, timer = null;
+        let p = [{}, {}, {}, {}]; // נקודות הריבוע
+
+        ctx.fillStyle = '#222'; ctx.fillRect(0, 0, width, height);
+
+        function highlight(id) {
+            document.querySelectorAll('.line').forEach(l => l.classList.remove('active-line'));
+            const el = document.getElementById('l' + id);
+            if(el) el.classList.add('active-line');
+        }
+
+        function addLog(idx, x, y, ang) {
+            const row = document.createElement('tr');
+            row.innerHTML = `<td>P${idx}</td><td>${Math.round(x)}</td><td>${Math.round(y)}</td><td>${ang}</td>`;
+            document.getElementById('traceBody').prepend(row);
+        }
+
+        function lineStep() {
+            if (iter > 48 || r < 1) { clearInterval(timer); return; }
+
+            highlight(currentLine);
+            const actionEl = document.getElementById('valAction');
+
+            switch(currentLine) {
+                case 1: actionEl.innerText = "בודק תנאי לולאה..."; currentLine = 2; break;
+                case 2: 
+                    p[0].x = centerX + r * Math.cos(a); 
+                    actionEl.innerText = "חישוב x1..."; currentLine = 3; break;
+                case 3: 
+                    p[0].y = centerY + r * Math.sin(a); 
+                    addLog(1, p[0].x, p[0].y, "a");
+                    actionEl.innerText = "חישוב y1..."; currentLine = 4; break;
+                case 4: 
+                    p[1].x = centerX + r * Math.cos(a + Math.PI/2); 
+                    actionEl.innerText = "חישוב x2..."; currentLine = 5; break;
+                case 5: 
+                    p[1].y = centerY + r * Math.sin(a + Math.PI/2); 
+                    addLog(2, p[1].x, p[1].y, "a+90°");
+                    actionEl.innerText = "חישוב y2..."; currentLine = 6; break;
+                case 6: 
+                    p[2].x = centerX + r * Math.cos(a + Math.PI); 
+                    actionEl.innerText = "חישוב x3..."; currentLine = 7; break;
+                case 7: 
+                    p[2].y = centerY + r * Math.sin(a + Math.PI); 
+                    addLog(3, p[2].x, p[2].y, "a+180°");
+                    actionEl.innerText = "חישוב y3..."; currentLine = 8; break;
+                case 8: 
+                    p[3].x = centerX + r * Math.cos(a + 3*Math.PI/2); 
+                    actionEl.innerText = "חישוב x4..."; currentLine = 9; break;
+                case 9: 
+                    p[3].y = centerY + r * Math.sin(a + 3*Math.PI/2); 
+                    addLog(4, p[3].x, p[3].y, "a+270°");
+                    actionEl.innerText = "חישוב y4..."; currentLine = 10; break;
+                case 10: 
+                    ctx.strokeStyle = `hsl(${(iter*20)%360}, 70%, 60%)`;
+                    ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y); ctx.lineTo(p[1].x, p[1].y); ctx.stroke();
+                    actionEl.innerText = "מצייר צלע 1"; currentLine = 11; break;
+                case 11: 
+                    ctx.beginPath(); ctx.moveTo(p[1].x, p[1].y); ctx.lineTo(p[2].x, p[2].y); ctx.stroke();
+                    actionEl.innerText = "מצייר צלע 2"; currentLine = 12; break;
+                case 12: 
+                    ctx.beginPath(); ctx.moveTo(p[2].x, p[2].y); ctx.lineTo(p[3].x, p[3].y); ctx.stroke();
+                    actionEl.innerText = "מצייר צלע 3"; currentLine = 13; break;
+                case 13: 
+                    ctx.beginPath(); ctx.moveTo(p[3].x, p[3].y); ctx.lineTo(p[0].x, p[0].y); ctx.stroke();
+                    actionEl.innerText = "מצייר צלע 4"; currentLine = 14; break;
+                case 14: 
+                    r *= 0.96; 
+                    document.getElementById('valR').innerText = r.toFixed(1);
+                    actionEl.innerText = "מקטין רדיוס"; currentLine = 15; break;
+                case 15: 
+                    a += 0.1; 
+                    document.getElementById('valA').innerText = a.toFixed(2);
+                    actionEl.innerText = "מסובב זווית"; currentLine = 16; break;
+                case 16: 
+                    iter++; 
+                    document.getElementById('valIter').innerText = iter;
+                    actionEl.innerText = "סיום איטרציה, חוזר להתחלה"; currentLine = 1; break;
+            }
+        }
+
+        function autoRun() {
+            if(isRunning) { clearInterval(timer); isRunning = false; document.getElementById('autoBtn').innerText="Run Automatically"; }
+            else { isRunning = true; timer = setInterval(lineStep, 50); document.getElementById('autoBtn').innerText="Stop"; }
+        }
+    </script>
+</body>
+</html>
